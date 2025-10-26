@@ -1,0 +1,20 @@
+# NOTE: This is for simple_bridge.py which doesn't use uagents
+# uagents conflicts with composio-core due to pydantic versions
+
+# Utilities
+python-dotenv==1.0.0
+requests==2.31.0
+
+# Bridge
+flask==3.0.0
+flask-cors==4.0.0
+
+# PDF generation
+reportlab==4.2.0
+
+# Composio SDK (requires pydantic 2.x)
+composio-core==0.5.0
+
+# AI
+anthropic==0.39.0
+
