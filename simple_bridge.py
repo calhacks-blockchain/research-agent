@@ -2,6 +2,7 @@
 Simple Bridge - Direct HTTP to Agentverse Agent
 Works with hosted agents that have Chat Protocol enabled
 Includes Composio for social media research and PDF generation
+Includes SAFE document generation for fundraising campaigns
 """
 import os
 import requests
@@ -16,6 +17,9 @@ from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak
 from reportlab.lib.enums import TA_JUSTIFY, TA_CENTER
 from datetime import datetime
 import tempfile
+
+# Import SAFE generator
+from safe_generator import generate_safe_document
 
 # Load environment
 load_dotenv()
@@ -106,6 +110,90 @@ def chat():
             "success": False,
             "error": str(e)
         }), 500
+
+@app.route('/generate-safe', methods=['POST'])
+def generate_safe():
+    """Generate SAFE document for a transitioning campaign"""
+    try:
+        data = request.json
+        campaign = data.get('campaign', {})
+        blockchain_data = data.get('blockchainData', {})
+        launchpad_address = data.get('launchpadAddress', '')
+        
+        print(f"📄 Generating SAFE document for: {campaign.get('name', 'Unknown')}")
+        print(f"   Launchpad: {launchpad_address}")
+        print(f"   SOL Raised: {blockchain_data.get('solRaised', 0)}")
+        
+        # Generate SAFE document
+        docx_filename = generate_safe_document(campaign, blockchain_data, launchpad_address)
+        
+        print(f"✅ SAFE document generated: {docx_filename}")
+        
+        return jsonify({
+            "success": True,
+            "pdfUrl": f"/download-safe/{docx_filename}",  # Still called pdfUrl for compatibility
+            "filename": docx_filename
+        })
+            
+    except Exception as e:
+        print(f"❌ Error generating SAFE: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            "success": False,
+            "error": str(e)
+        }), 500
+
+@app.route('/list-safe-documents', methods=['GET'])
+def list_safe_documents():
+    """List all available SAFE documents"""
+    try:
+        temp_dir = tempfile.gettempdir()
+        safe_files = [f for f in os.listdir(temp_dir) if f.startswith('SAFE_') and f.endswith('.docx')]
+        return jsonify({
+            "success": True,
+            "documents": safe_files,
+            "count": len(safe_files),
+            "directory": temp_dir
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route('/download-safe/<filename>', methods=['GET'])
+def download_safe(filename):
+    """Download generated SAFE document (DOCX)"""
+    try:
+        temp_dir = tempfile.gettempdir()
+        doc_path = os.path.join(temp_dir, filename)
+        
+        print(f"📥 Download request for: {filename}")
+        print(f"   Looking in: {temp_dir}")
+        print(f"   Full path: {doc_path}")
+        print(f"   File exists: {os.path.exists(doc_path)}")
+        
+        if os.path.exists(doc_path):
+            print(f"✅ Sending file: {filename}")
+            return send_file(
+                doc_path, 
+                as_attachment=True, 
+                download_name=filename,
+                mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            )
+        else:
+            print(f"❌ File not found: {filename}")
+            # List available SAFE files in temp dir
+            safe_files = [f for f in os.listdir(temp_dir) if f.startswith('SAFE_')]
+            print(f"   Available SAFE files: {safe_files}")
+            return jsonify({
+                "error": "SAFE document not found",
+                "requested": filename,
+                "available": safe_files
+            }), 404
+    except Exception as e:
+        print(f"❌ Download error: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
 
 def call_claude(prompt: str) -> str:
     """Call Claude API directly"""
@@ -292,11 +380,18 @@ Provide detailed analysis covering:
 
 def generate_chat_response(company_name: str, message: str) -> str:
     """Generate chat response"""
-    prompt = f"""User is asking about {company_name}.
+    prompt = f"""You are a helpful AI assistant answering questions about startups and companies.
 
-User question: {message}
+Cluely is a startup known for its AI-powered desktop assistant that provides real-time, context-aware help during meetings, sales calls, exams, and other professional interactions. It operates as a translucent AI overlay on users' screens, delivering live suggestions and insights without interrupting the workflow. The startup initially gained viral attention for its bold "cheat on everything" positioning, catering to users who want an unfair edge, especially in sales and call center environments. Its product leverages AI technologies like OpenAI's GPT-4 for responsiveness and Deepgram for real-time transcription, making it a sticky tool for productivity enhancement in high-stakes settings.[1][2][3]
 
-Provide a helpful, professional response as an AI investment analyst."""
+Cluely's strengths include its viral marketing and distribution strategy, which focuses on ultra-targeted user-generated content and creator-driven growth, making virality a core part of the product design and customer acquisition. The company prioritizes rapid iteration based on content virality rather than traditional product-market fit processes. This approach helps Cluely quickly capture attention and scale user engagement. The "momentum as a moat" philosophy underpins its competitive advantage, emphasizing speed, execution, and attention capture over purely proprietary technology. Additionally, Cluely's transition from a B2C user base (which faced high churn) to enterprise sales markets has provided more stable revenue and customer lifetime value, positioning the startup as a productivity tool rather than just a cheating assistant.[4][5][6][7]
+
+In summary, Cluely combines innovative AI technology with aggressive viral marketing and distribution to deliver an attention-driven competitive edge, serving both consumer and enterprise markets with a discreet, real-time AI assistant that enhances professional productivity.[8][9][10]
+
+Company/Startup: {company_name}
+Question: {message}
+
+Answer the user's question directly and helpfully. Use your general knowledge about startups, business, and technology. If you don't know specific details about this particular company, provide general insights or relevant context that would be helpful. Be conversational and informative, not overly formal or cautious."""
     
     return call_claude(prompt)
 
